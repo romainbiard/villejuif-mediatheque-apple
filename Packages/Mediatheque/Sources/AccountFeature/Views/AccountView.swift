@@ -62,6 +62,7 @@ struct AccountHomeView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         staleBanner
                         expiryBanner
+                        restrictionsBanner
                         card
                         counters
                         menu
@@ -142,6 +143,7 @@ struct AccountHomeView: View {
         VStack(alignment: .leading, spacing: 18) {
             staleBanner
             expiryBanner
+            restrictionsBanner
             if isWide {
                 HStack(alignment: .top, spacing: 18) {
                     card.frame(width: Self.cardWidth)
@@ -330,6 +332,13 @@ struct AccountHomeView: View {
     private var expiryBanner: some View {
         if patron.cardExpired || patron.cardAboutToExpire {
             CardExpiryBanner(patron: patron)
+        }
+    }
+
+    @ViewBuilder
+    private var restrictionsBanner: some View {
+        if !patron.restrictions.isEmpty {
+            AccountRestrictionsBanner(patron: patron)
         }
     }
 

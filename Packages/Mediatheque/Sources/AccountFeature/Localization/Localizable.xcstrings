@@ -290,6 +290,17 @@
       },
       "comment": "Section header"
     },
+    "Accès au numérique suspendu": {
+      "comment": "Account banner title: digital resources are off for this patron",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digital resources suspended"
+          }
+        }
+      }
+    },
     "Actions pour %@": {
       "localizations": {
         "en": {
@@ -711,6 +722,17 @@
       },
       "comment": "Button"
     },
+    "Des frais restent à régler. Renseignez-vous à l'accueil d'une médiathèque.": {
+      "comment": "Account banner: why the account is restricted (unpaid fees)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some fees are still unpaid. Ask at the front desk of a library."
+          }
+        }
+      }
+    },
     "Donner mon avis": {
       "localizations": {
         "en": {
@@ -761,6 +783,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Email sent. Be sure to check your spam folder."
+          }
+        }
+      }
+    },
+    "Emprunts et réservations suspendus": {
+      "comment": "Account banner title: the patron can neither borrow nor place holds",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrowing and holds suspended"
+          }
+        }
+      }
+    },
+    "Emprunts suspendus": {
+      "comment": "Account banner title: the patron can't borrow",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrowing suspended"
           }
         }
       }
@@ -2054,6 +2098,17 @@
       },
       "comment": "Button: scan again"
     },
+    "Renseignez-vous à l'accueil d'une médiathèque.": {
+      "comment": "Account banner: restriction with no known cause",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask at the front desk of a library."
+          }
+        }
+      }
+    },
     "Retirer": {
       "localizations": {
         "en": {
@@ -2192,6 +2247,17 @@
         }
       },
       "comment": "Setting"
+    },
+    "Réservations suspendues": {
+      "comment": "Account banner title: the patron can't place holds",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holds suspended"
+          }
+        }
+      }
     },
     "Saisir à la main": {
       "localizations": {
@@ -2609,6 +2675,17 @@
         }
       }
     },
+    "Voir mes prêts en retard": {
+      "comment": "Account banner link to the loans list",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See my overdue loans"
+          }
+        }
+      }
+    },
     "Vos avis aident les autres lecteurs à choisir. Ils sont publiés après validation par la médiathèque.": {
       "localizations": {
         "en": {
@@ -2751,6 +2828,17 @@
         }
       }
     },
+    "Votre compte est suspendu": {
+      "comment": "Account banner title: the whole account is blocked",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account is suspended"
+          }
+        }
+      }
+    },
     "Votre mot de passe": {
       "localizations": {
         "en": {
@@ -2768,6 +2856,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your home library"
+          }
+        }
+      }
+    },
+    "Vous avez des documents en retard. Rendez-les pour lever la restriction.": {
+      "comment": "Account banner: why the account is restricted (overdue items)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have overdue items. Return them to lift the restriction."
           }
         }
       }

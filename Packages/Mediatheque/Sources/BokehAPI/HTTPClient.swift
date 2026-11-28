@@ -14,6 +14,8 @@ public actor HTTPClient {
     private let cookieStorage: HTTPCookieStorage
     private let userAgent: String
     private let solveChallenge: ChallengeSolver
+    /// Pause before the single retry of a read the overloaded portal turned away.
+    private let busyRetryDelay: Duration
     /// Shared by the requests that hit the challenge at the same time, so it's solved only once.
     private var pendingChallenge: Task<Void, Error>?
     /// Bumped by each solved challenge: a request sent before the last solve only needs a replay.
@@ -30,18 +32,24 @@ public actor HTTPClient {
         baseURL: URL = HTTPClient.villejuifBaseURL,
         userAgent: String = HTTPClient.defaultUserAgent,
         configuration: URLSessionConfiguration = .ephemeral,
+        busyRetryDelay: Duration = .milliseconds(1500),
         solveChallenge: @escaping ChallengeSolver = { url, userAgent, cookies in
             try await BunkerWebChallenge.solve(url: url, userAgent: userAgent, cookies: cookies)
         }
     ) {
         self.baseURL = baseURL
         self.userAgent = userAgent
+        self.busyRetryDelay = busyRetryDelay
         self.solveChallenge = solveChallenge
         // We keep the in-memory storage of the ephemeral configuration:
         // a hand-made `HTTPCookieStorage()` instance doesn't retain any cookie.
         let cookieStorage = configuration.httpCookieStorage ?? HTTPCookieStorage()
         configuration.httpCookieAcceptPolicy = .always
-        configuration.timeoutIntervalForRequest = 20
+        // Some pages (the agenda) take close to 20 s when the portal is under load.
+        configuration.timeoutIntervalForRequest = 30
+        // The portal handles a session's requests one at a time and runs short of database
+        // connections under load: a few connections are enough and spare it bursts.
+        configuration.httpMaximumConnectionsPerHost = 3
         configuration.httpAdditionalHeaders = [
             "User-Agent": userAgent,
             "Accept-Language": "fr-FR,fr;q=0.9"
@@ -55,6 +63,18 @@ public actor HTTPClient {
     // MARK: Requests
 
     public func data(for endpoint: Endpoint) async throws -> Data {
+        do {
+            return try await attempt(endpoint)
+        } catch BokehError.serverBusy where endpoint.method == .get {
+            // Load spikes are short: one more try after a pause, with jitter so that the requests
+            // turned away together don't all come back at the same moment. Never for a POST,
+            // which may have been carried out.
+            try await Task.sleep(for: busyRetryDelay * Double.random(in: 1...1.5))
+            return try await attempt(endpoint)
+        }
+    }
+
+    private func attempt(_ endpoint: Endpoint) async throws -> Data {
         let generation = challengeGeneration
         var (data, http) = try await response(for: endpoint)
         if let challengeURL = Self.challengeURL(of: http) {
@@ -69,6 +89,9 @@ public actor HTTPClient {
         if http.url?.path.hasPrefix("/auth/login") == true, endpoint.pathSegments.first != "auth" {
             // A protected page redirected us to sign-in.
             throw BokehError.unauthorized
+        }
+        if BokehError.isServerBusy(status: http.statusCode, body: data) {
+            throw BokehError.serverBusy
         }
         guard (200..<400).contains(http.statusCode) else {
             throw BokehError.http(status: http.statusCode)

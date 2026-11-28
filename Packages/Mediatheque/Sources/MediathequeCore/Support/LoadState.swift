@@ -36,6 +36,8 @@ public enum LoadError: Error, Equatable, Sendable {
     case siteUnavailable
     /// The site answered, but not in the expected format (a field changed, `null` where a value was expected).
     case unreadableAnswer
+    /// The portal is overloaded and turns requests away for a moment.
+    case serverBusy
     case notLoggedIn
     case other(String)
 
@@ -50,6 +52,8 @@ public enum LoadError: Error, Equatable, Sendable {
         case AuthError.sessionNotOpened:
             // Temporary: never shown as signed out (that would sign the patron out and wipe the keychain).
             self = .siteUnavailable
+        case BokehError.serverBusy:
+            self = .serverBusy
         case is DecodingError, BokehError.unexpectedFormat:
             self = .unreadableAnswer
         default:

@@ -45,10 +45,19 @@ extension AccountClient: DependencyKey {
         @Dependency(\.httpClient) var http
         @Dependency(\.sessionManager) var session
 
-        @Sendable func fetchLoans() async throws -> [Loan] {
+        // The account home, its sync and the iPad columns can ask for the same list at the same
+        // moment: they share one request to the portal.
+        let sharedLoans = SharedRequest<[Loan]>()
+        let sharedHolds = SharedRequest<[Hold]>()
+
+        @Sendable func fetchLoansNow() async throws -> [Loan] {
             try await session.perform {
                 try await http.decode(LoansResponseDTO.self, from: .loans).loans.compactMap(Loan.init(dto:))
             }
+        }
+
+        @Sendable func fetchLoans() async throws -> [Loan] {
+            try await sharedLoans.value(fetchLoansNow)
         }
 
         return AccountClient(
@@ -59,13 +68,15 @@ extension AccountClient: DependencyKey {
             },
             loans: fetchLoans,
             holds: {
-                try await session.perform {
-                    let dtos = try await http.decode(HoldsResponseDTO.self, from: .holds).holds
-                    guard let patronID = dtos.first?.id.split(separator: "_").first else { return [] }
-                    // The rank only exists in the HTML; we do without it if it can't be read.
-                    let ranks = await (try? HTMLParsers.holdRanks(in: http.string(for: .holdsPage(patronID: String(patronID))))) ?? []
-                    return dtos.enumerated().map { index, dto in
-                        Hold(dto: dto, rank: ranks.indices.contains(index) ? ranks[index] : nil)
+                try await sharedHolds.value {
+                    try await session.perform {
+                        let dtos = try await http.decode(HoldsResponseDTO.self, from: .holds).holds
+                        guard let patronID = dtos.first?.id.split(separator: "_").first else { return [] }
+                        // The rank only exists in the HTML; we do without it if it can't be read.
+                        let ranks = await (try? HTMLParsers.holdRanks(in: http.string(for: .holdsPage(patronID: String(patronID))))) ?? []
+                        return dtos.enumerated().map { index, dto in
+                            Hold(dto: dto, rank: ranks.indices.contains(index) ? ranks[index] : nil)
+                        }
                     }
                 }
             },
@@ -75,7 +86,8 @@ extension AccountClient: DependencyKey {
                 _ = try await session.perform {
                     try await http.data(for: .renewLoans(patronID: String(patronID), loanIDs: loanIDs))
                 }
-                let after = try await Dictionary(uniqueKeysWithValues: fetchLoans().map { ($0.id, $0.dueDate) })
+                // Not shared: a request started before the renewal would still show the old due dates.
+                let after = try await Dictionary(uniqueKeysWithValues: fetchLoansNow().map { ($0.id, $0.dueDate) })
                 return loanIDs.map { id in
                     if let newDue = after[id], let oldDue = before[id], newDue > oldDue {
                         return .renewed(loanID: id, newDueDate: newDue)

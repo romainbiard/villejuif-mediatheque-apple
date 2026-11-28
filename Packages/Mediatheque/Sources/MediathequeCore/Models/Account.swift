@@ -6,8 +6,28 @@ import Foundation
 
 public struct Patron: Hashable, Sendable, Codable {
     public struct Permissions: Hashable, Sendable, Codable {
+        /// The whole account is suspended.
+        public let blocked: Bool
+        public let loanForbidden: Bool
         public let holdForbidden: Bool
         public let digitalResourcesForbidden: Bool
+
+        public init(blocked: Bool = false, loanForbidden: Bool = false, holdForbidden: Bool, digitalResourcesForbidden: Bool) {
+            self.blocked = blocked
+            self.loanForbidden = loanForbidden
+            self.holdForbidden = holdForbidden
+            self.digitalResourcesForbidden = digitalResourcesForbidden
+        }
+
+        /// The patron saved in the keychain by an earlier version has no `blocked` nor `loanForbidden`:
+        /// read without them rather than losing the signed-in patron.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            blocked = try container.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
+            loanForbidden = try container.decodeIfPresent(Bool.self, forKey: .loanForbidden) ?? false
+            holdForbidden = try container.decode(Bool.self, forKey: .holdForbidden)
+            digitalResourcesForbidden = try container.decode(Bool.self, forKey: .digitalResourcesForbidden)
+        }
     }
 
     public struct Counters: Hashable, Sendable, Codable {
@@ -15,6 +35,38 @@ public struct Patron: Hashable, Sendable, Codable {
         public let lateLoans: Int
         /// Holds that are ready for pickup.
         public let waitingToBePulled: Int
+        /// Unpaid fees.
+        public let debts: Int
+
+        public init(loans: Int, lateLoans: Int, waitingToBePulled: Int, debts: Int = 0) {
+            self.loans = loans
+            self.lateLoans = lateLoans
+            self.waitingToBePulled = waitingToBePulled
+            self.debts = debts
+        }
+
+        /// Same as `Permissions`: `debts` is missing from a patron saved by an earlier version.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            loans = try container.decode(Int.self, forKey: .loans)
+            lateLoans = try container.decode(Int.self, forKey: .lateLoans)
+            waitingToBePulled = try container.decode(Int.self, forKey: .waitingToBePulled)
+            debts = try container.decodeIfPresent(Int.self, forKey: .debts) ?? 0
+        }
+    }
+
+    /// What the account can't do right now, worst first; empty when nothing is restricted.
+    public var restrictions: [Restriction] {
+        if permissions.blocked { return [.blocked] }
+        var restrictions: [Restriction] = []
+        if permissions.loanForbidden { restrictions.append(.loans) }
+        if permissions.holdForbidden { restrictions.append(.holds) }
+        if permissions.digitalResourcesForbidden { restrictions.append(.digital) }
+        return restrictions
+    }
+
+    public enum Restriction: Hashable, Sendable {
+        case blocked, loans, holds, digital
     }
 
     public let cardNumber: String

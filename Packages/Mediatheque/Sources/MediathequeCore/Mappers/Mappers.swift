@@ -96,13 +96,16 @@ extension Patron {
             cardAboutToExpire: dto.card.aboutToExpire,
             cardExpiresInDays: dto.card.expiresIn,
             permissions: Permissions(
+                blocked: dto.permissions.blocked,
+                loanForbidden: dto.permissions.loanForbidden,
                 holdForbidden: dto.permissions.holdForbidden,
                 digitalResourcesForbidden: dto.permissions.digitalResourcesForbidden
             ),
             counters: Counters(
                 loans: dto.counters.loans,
                 lateLoans: dto.counters.lateLoans,
-                waitingToBePulled: dto.counters.waitingToBePulled
+                waitingToBePulled: dto.counters.waitingToBePulled,
+                debts: dto.counters.debts
             ),
             message: dto.message.content.nilIfEmpty,
             hasUnreadMessage: dto.message.unread,

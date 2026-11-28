@@ -204,6 +204,17 @@
         }
       }
     },
+    "Le site de la médiathèque est surchargé": {
+      "comment": "Error screen title: the website is overloaded and turns requests away",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Library Website Is Overloaded"
+          }
+        }
+      }
+    },
     "Le site de la médiathèque ne répond pas": {
       "comment": "Error screen title: the library's website failed or timed out",
       "localizations": {
@@ -439,6 +450,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signed Out"
+          }
+        }
+      }
+    },
+    "Trop de connexions en même temps. Réessayez dans une minute.": {
+      "comment": "Error screen message: the website is overloaded",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many connections at once. Try again in a minute."
           }
         }
       }

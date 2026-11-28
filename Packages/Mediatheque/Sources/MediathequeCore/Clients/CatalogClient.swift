@@ -18,6 +18,9 @@ public struct CatalogClient: Sendable {
 }
 
 extension CatalogClient: DependencyKey {
+    /// A page of results asks for one badge per record: two at a time, not ten at once.
+    static let availabilityLimiter = ConcurrencyLimiter(limit: 2)
+
     public static var liveValue: CatalogClient {
         @Dependency(\.httpClient) var http
         return CatalogClient(
@@ -31,7 +34,8 @@ extension CatalogClient: DependencyKey {
             availability: { recordID in
                 // The badge must stay close to real time: 2 min, just enough to avoid re-fetching it while scrolling.
                 try await DataCache.shared.value(for: "availability-\(recordID)", maxAge: 2 * 60, persist: false) {
-                    let badge = try await HTMLParsers.availability(in: http.string(for: .availability(recordID: recordID)))
+                    let html = try await availabilityLimiter.run { try await http.string(for: .availability(recordID: recordID)) }
+                    let badge = try HTMLParsers.availability(in: html)
                     return Availability(label: badge.label, isAvailable: badge.isAvailable)
                 }
             },

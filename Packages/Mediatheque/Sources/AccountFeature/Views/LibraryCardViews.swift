@@ -295,3 +295,66 @@ struct CardExpiryBanner: View {
         .cardStyle()
     }
 }
+
+/// What the account can't do right now and how to lift it: suspended loans and holds after
+/// overdue items, unpaid fees, or a fully blocked account. Doesn't block anything in the app.
+struct AccountRestrictionsBanner: View {
+    let patron: Patron
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: "hand.raised.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.statusDanger)
+            Text(reason)
+                .font(.subheadline)
+                .foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if patron.counters.lateLoans > 0 {
+                NavigationLink(value: AccountRoute.loans) {
+                    Label(.local("Voir mes prêts en retard"), systemImage: "chevron.right")
+                        .labelStyle(.titleAndTrailingIcon)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        let restrictions = patron.restrictions
+        if restrictions.contains(.blocked) { return .local("Votre compte est suspendu") }
+        switch (restrictions.contains(.loans), restrictions.contains(.holds)) {
+        case (true, true): return .local("Emprunts et réservations suspendus")
+        case (true, false): return .local("Emprunts suspendus")
+        case (false, true): return .local("Réservations suspendues")
+        case (false, false): return .local("Accès au numérique suspendu")
+        }
+    }
+
+    /// The likeliest cause, from the account counters: the portal doesn't say why.
+    private var reason: String {
+        if patron.counters.lateLoans > 0 {
+            return .local("Vous avez des documents en retard. Rendez-les pour lever la restriction.")
+        }
+        if patron.counters.debts > 0 {
+            return .local("Des frais restent à régler. Renseignez-vous à l'accueil d'une médiathèque.")
+        }
+        return .local("Renseignez-vous à l'accueil d'une médiathèque.")
+    }
+}
+
+private struct TitleAndTrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.title
+            configuration.icon.imageScale(.small)
+        }
+    }
+}
+
+private extension LabelStyle where Self == TitleAndTrailingIconLabelStyle {
+    static var titleAndTrailingIcon: TitleAndTrailingIconLabelStyle { .init() }
+}

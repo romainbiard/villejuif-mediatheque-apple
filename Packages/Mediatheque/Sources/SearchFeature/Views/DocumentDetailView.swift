@@ -127,7 +127,7 @@ public struct DocumentDetailView: View {
 
     @ViewBuilder
     private var reserveButton: some View {
-        if session.patron?.permissions.holdForbidden == true {
+        if let patron = session.patron, patron.permissions.holdForbidden || patron.permissions.blocked {
             Label(.local("Les réservations sont suspendues sur votre compte. Renseignez-vous à l'accueil."), systemImage: "info.circle")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkSecondary)

@@ -17,6 +17,9 @@ public enum BokehError: Error, Equatable, Sendable {
     case unexpectedFormat(String)
     /// The BunkerWeb anti-bot challenge in front of the portal couldn't be solved.
     case challengeFailed
+    /// The portal is overloaded: its database turns connections away (`Too many connections`,
+    /// sent with a 200 status) or the server answers 429/503. Worth retrying a little later.
+    case serverBusy
 }
 
 /// Bokeh JSON error body.
@@ -30,6 +33,18 @@ extension BokehError {
         "Autorisation non spécifiée",
         "Jeton d'autorisation invalide"
     ]
+
+    /// Messages MySQL sends when it has no connection left, which the portal prints as the whole page.
+    static let serverBusyMarkers = ["Too many connections", "max_user_connections"]
+
+    /// Whether the response says the portal is overloaded rather than giving an answer.
+    static func isServerBusy(status: Int, body data: Data) -> Bool {
+        if status == 429 || status == 503 { return true }
+        // A real page or JSON answer is longer: only look at short bodies, to avoid false positives.
+        guard data.count < 1024 else { return false }
+        let text = String(decoding: data, as: UTF8.self)
+        return serverBusyMarkers.contains { text.contains($0) }
+    }
 
     /// Detects a Bokeh error in a JSON body, `nil` if the body isn't one.
     static func from(json data: Data) -> BokehError? {

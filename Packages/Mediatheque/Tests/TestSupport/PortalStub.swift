@@ -78,11 +78,11 @@ public final class PortalStub: Sendable {
         requests.count { $0.path == path }
     }
 
-    /// The real transport, wired to this fake portal.
-    public func makeHTTPClient() -> HTTPClient {
+    /// The real transport, wired to this fake portal. No pause before retrying an overloaded answer.
+    public func makeHTTPClient(busyRetryDelay: Duration = .zero) -> HTTPClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        return HTTPClient(baseURL: baseURL, configuration: configuration)
+        return HTTPClient(baseURL: baseURL, configuration: configuration, busyRetryDelay: busyRetryDelay)
     }
 
     // MARK: Routing

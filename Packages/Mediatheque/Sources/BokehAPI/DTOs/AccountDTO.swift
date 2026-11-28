@@ -54,9 +54,13 @@ public struct AccountDTO: Decodable, Sendable {
     }
 
     public struct Permissions: Decodable, Sendable {
+        public let blocked: Bool
+        public let loanForbidden: Bool
         public let holdForbidden: Bool
         public let digitalResourcesForbidden: Bool
         enum CodingKeys: String, CodingKey {
+            case blocked
+            case loanForbidden = "loan_forbidden"
             case holdForbidden = "hold_forbidden"
             case digitalResourcesForbidden = "digital_resources_forbidden"
         }
@@ -66,8 +70,9 @@ public struct AccountDTO: Decodable, Sendable {
         public let loans: Int
         public let lateLoans: Int
         public let waitingToBePulled: Int
+        public let debts: Int
         enum CodingKeys: String, CodingKey {
-            case loans
+            case loans, debts
             case lateLoans = "late_loans"
             case waitingToBePulled = "waiting_to_be_pulled"
         }
@@ -129,8 +134,9 @@ extension AccountDTO {
         card = container.lenientObject(Card.self, forKey: .card) ?? Card(expireAt: "", expired: false, aboutToExpire: false, expiresIn: 0)
         libraryDetails = container.lenientObject(LibraryDetails.self, forKey: .libraryDetails) ?? LibraryDetails(id: 0, label: "")
         permissions = container.lenientObject(Permissions.self, forKey: .permissions)
-            ?? Permissions(holdForbidden: false, digitalResourcesForbidden: false)
-        counters = container.lenientObject(Counters.self, forKey: .counters) ?? Counters(loans: 0, lateLoans: 0, waitingToBePulled: 0)
+            ?? Permissions(blocked: false, loanForbidden: false, holdForbidden: false, digitalResourcesForbidden: false)
+        counters = container.lenientObject(Counters.self, forKey: .counters)
+            ?? Counters(loans: 0, lateLoans: 0, waitingToBePulled: 0, debts: 0)
         message = container.lenientObject(Message.self, forKey: .message) ?? Message(content: "", unread: false)
         preferences = container.lenientObject(Preferences.self, forKey: .preferences)
         cards = container.contains(.cards) ? container.lossyList(of: LinkedCard.self, forKey: .cards) : nil
@@ -179,6 +185,8 @@ extension AccountDTO.LibraryDetails {
 extension AccountDTO.Permissions {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        blocked = container.lenientFlag(forKey: .blocked)
+        loanForbidden = container.lenientFlag(forKey: .loanForbidden)
         holdForbidden = container.lenientFlag(forKey: .holdForbidden)
         digitalResourcesForbidden = container.lenientFlag(forKey: .digitalResourcesForbidden)
     }
@@ -190,6 +198,7 @@ extension AccountDTO.Counters {
         loans = container.lenientCount(forKey: .loans)
         lateLoans = container.lenientCount(forKey: .lateLoans)
         waitingToBePulled = container.lenientCount(forKey: .waitingToBePulled)
+        debts = container.lenientCount(forKey: .debts)
     }
 }
 
