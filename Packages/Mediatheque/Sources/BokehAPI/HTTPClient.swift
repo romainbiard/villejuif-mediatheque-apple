@@ -58,7 +58,8 @@ public actor HTTPClient {
         session = URLSession(configuration: configuration)
     }
 
-    public static let defaultUserAgent = "MediathequesVillejuif-iOS/1.0"
+    /// Safari's own: the portal tunes its pages to the browser it recognizes.
+    public static let defaultUserAgent = SafariUserAgent.current
 
     // MARK: Requests
 

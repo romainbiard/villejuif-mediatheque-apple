@@ -91,8 +91,8 @@ public struct CoverImage: View {
         // The frame is set by the caller: the image fills it without overflowing.
         Color.clear
             .overlay {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
+                RemoteImage(url: url) { image in
+                    if let image {
                         image.resizable().scaledToFill()
                     } else {
                         GeneratedCover(title: title, seed: seed)

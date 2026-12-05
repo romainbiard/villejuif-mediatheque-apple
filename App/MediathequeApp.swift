@@ -31,7 +31,7 @@ struct MediathequeApp: App {
         #if DEBUG
         UITesting.configureIfNeeded()
         #endif
-        // Covers and posters (AsyncImage goes through URLSession.shared): the default cache,
+        // Covers and posters (`PortalNetwork.imageSession` shares this cache): the default cache,
         // a few MB, empties as soon as you scroll through a search. This way images persist from one launch to the next.
         URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
     }
@@ -43,6 +43,8 @@ struct MediathequeApp: App {
                     if showsSplash { SplashOverlay(isPresented: $showsSplash) }
                 }
                 .environment(session)
+                // Covers and posters go out with Safari's User-Agent, like the rest of the app's requests.
+                .environment(\.remoteImageSession, PortalNetwork.imageSession)
                 .task { await session.restore() }
         }
         .commands { AppCommands() }

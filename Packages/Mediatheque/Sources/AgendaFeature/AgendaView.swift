@@ -454,8 +454,8 @@ struct EventArtwork: View {
 
     var body: some View {
         let colors = BrandArtwork.colors(for: event.id)
-        AsyncImage(url: event.imageURL) { phase in
-            if let image = phase.image {
+        RemoteImage(url: event.imageURL) { image in
+            if let image {
                 image.resizable().scaledToFill()
             } else {
                 ZStack {

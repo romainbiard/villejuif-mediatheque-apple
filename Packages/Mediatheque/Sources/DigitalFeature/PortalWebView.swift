@@ -3,6 +3,7 @@
 // See LICENSE in the project root for the full license text and copyright notice.
 
 #if os(iOS)
+import MediathequeCore
 import SwiftUI
 import UIKit
 import WebKit
@@ -48,6 +49,8 @@ struct PortalWebView: UIViewRepresentable {
         // Storage specific to this opening: the provider session does not outlive the sheet.
         configuration.websiteDataStore = .nonPersistent()
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        // A web view's own User-Agent lacks Safari's `Version/… Safari/…`: send Safari's, like every other request.
+        webView.customUserAgent = PortalNetwork.userAgent
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
 
