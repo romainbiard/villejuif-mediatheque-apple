@@ -125,7 +125,7 @@ extension Loan {
         guard let due = BokehDates.isoDay(dto.dateDue) else { return nil }
         self.init(
             id: dto.id,
-            title: dto.title,
+            title: ungluedSeriesTitle(dto.title),
             author: dto.author,
             dueDate: due,
             library: Library(label: dto.library),
@@ -140,7 +140,7 @@ extension Hold {
     init(dto: HoldDTO, rank: Int? = nil) {
         self.init(
             id: dto.id,
-            title: Hold.cleanTitle(dto.title),
+            title: ungluedSeriesTitle(dto.title),
             statusText: dto.status ?? "",
             pickupLibrary: Library(label: dto.library),
             pickupLibraryName: dto.library,
@@ -149,11 +149,11 @@ extension Hold {
             rank: rank
         )
     }
+}
 
-    /// Bokeh glues the series and the title together ("Astérix n° 39Astérix et le griffon").
-    static func cleanTitle(_ title: String) -> String {
-        title.replacing(/^(.+? n° \d+)(?=\p{Lu})/) { "\($0.1) · " }
-    }
+/// In loans and holds, Bokeh glues the series and the title together ("Astérix n° 39Astérix et le griffon").
+func ungluedSeriesTitle(_ title: String) -> String {
+    title.replacing(/^(.+? n° \d+)(?=\p{Lu})/) { "\($0.1) · " }
 }
 
 extension Event {

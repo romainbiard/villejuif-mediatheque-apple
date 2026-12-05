@@ -50,8 +50,15 @@ struct MapperTests {
         #expect(soon.status.isAvailable == false)
     }
 
+    @Test func loanTitlesAreUngluedLikeHolds() throws {
+        let json = #"{"id":"100001_4","title":"Astérix n° 39Astérix et le griffon","author":"Jean-Yves Ferri","date_due":"2026-12-19","library":"PULP Nord"}"#
+        let loan = try #require(Loan(dto: JSONDecoder().decode(LoanDTO.self, from: Data(json.utf8))))
+        #expect(loan.title == "Astérix n° 39 · Astérix et le griffon")
+        #expect(ungluedSeriesTitle("Murmuration") == "Murmuration")
+    }
+
     @Test func holdTitleAndExpectedDate() {
-        #expect(Hold.cleanTitle("Astérix n° 39Astérix et le griffon") == "Astérix n° 39 · Astérix et le griffon")
+        #expect(ungluedSeriesTitle("Astérix n° 39Astérix et le griffon") == "Astérix n° 39 · Astérix et le griffon")
         let hold = SampleData.holds[1]
         #expect(hold.expectedDate == SampleData.day(2026, 11, 14))
         #expect(hold.isReadyForPickup == false)
