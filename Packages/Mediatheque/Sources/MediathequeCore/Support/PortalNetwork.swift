@@ -10,11 +10,13 @@ public enum PortalNetwork {
     /// Safari's `User-Agent`, also used by the web views and the images.
     public static let userAgent = HTTPClient.defaultUserAgent
 
-    /// For covers and posters. `URLSession.shared` can't be given a `User-Agent`; this one can,
-    /// and it keeps the large shared image cache set up at launch.
+    /// For covers and posters. `URLSession.shared` can't be given a `User-Agent` nor the portal's
+    /// cookies; this one has both, and keeps the large shared image cache set up at launch.
     public static let imageSession: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = .shared
+        // The portal client's cookies: without BunkerWeb's, an image URL is redirected to `/challenge`.
+        configuration.httpCookieStorage = HTTPClient.liveValue.cookieStorage
         configuration.httpAdditionalHeaders = [
             "User-Agent": userAgent,
             "Accept-Language": "fr-FR,fr;q=0.9"

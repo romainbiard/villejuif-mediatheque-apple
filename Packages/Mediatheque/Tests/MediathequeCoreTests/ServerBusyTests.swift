@@ -165,3 +165,12 @@ private extension Patron {
         )
     }
 }
+
+/// Images from the portal need the same cookies as its pages: BunkerWeb redirects a request without
+/// its cookie to `/challenge`.
+struct PortalImageCookiesTests {
+    @Test func imagesShareThePortalClientCookies() {
+        #expect(PortalNetwork.imageSession.configuration.httpCookieStorage === HTTPClient.liveValue.cookieStorage)
+        #expect(PortalNetwork.imageSession.configuration.httpAdditionalHeaders?["User-Agent"] as? String == PortalNetwork.userAgent)
+    }
+}

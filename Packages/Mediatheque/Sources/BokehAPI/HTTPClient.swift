@@ -11,7 +11,9 @@ public actor HTTPClient {
 
     public nonisolated let baseURL: URL
     private let session: URLSession
-    private let cookieStorage: HTTPCookieStorage
+    /// The session's cookies (`PHPSESSID`, BunkerWeb's). Shared with the image loader, so that images
+    /// from the portal are sent the same cookies as its pages, as in a browser.
+    public nonisolated let cookieStorage: HTTPCookieStorage
     private let userAgent: String
     private let solveChallenge: ChallengeSolver
     /// Pause before the single retry of a read the overloaded portal turned away.
