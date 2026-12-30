@@ -1466,6 +1466,17 @@
         }
       }
     },
+    "Mode démo : données fictives, rien n'est envoyé à la médiathèque.": {
+      "comment": "Account banner: the demo account (DEMO / demo) is on",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode: fictional data, nothing is sent to the library."
+          }
+        }
+      }
+    },
     "Modifiables à tout moment dans Mes configurations.": {
       "localizations": {
         "en": {

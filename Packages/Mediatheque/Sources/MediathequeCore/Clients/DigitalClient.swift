@@ -29,7 +29,17 @@ public struct DigitalClient: Sendable {
 }
 
 extension DigitalClient: DependencyKey {
+    /// The portal, unless the demo account is on (`DemoMode`): no portal session to hand over.
     public static var liveValue: DigitalClient {
+        let portal = portalValue
+        let demo = previewValue
+        return DigitalClient(
+            target: { service in try await DemoMode.pick(live: portal, demo: demo).target(service) },
+            sessionCookies: { await DemoMode.pick(live: portal, demo: demo).sessionCookies() }
+        )
+    }
+
+    static var portalValue: DigitalClient {
         @Dependency(\.httpClient) var http
         @Dependency(\.sessionManager) var session
         return DigitalClient(

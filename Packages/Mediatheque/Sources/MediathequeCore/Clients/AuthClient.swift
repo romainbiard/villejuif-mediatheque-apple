@@ -21,9 +21,22 @@ extension AuthClient: DependencyKey {
     public static var liveValue: AuthClient {
         @Dependency(\.sessionManager) var session
         return AuthClient(
-            login: { try await session.login($0) },
+            login: { credentials in
+                // The demo account never reaches the portal nor the keychain.
+                if DemoMode.matches(credentials) {
+                    DemoMode.setActive(true)
+                    return DemoData.patron()
+                }
+                return try await session.login(credentials)
+            },
             restore: { try await session.restore() },
-            logout: { await session.logout() },
+            logout: {
+                if DemoMode.isActive {
+                    DemoMode.setActive(false)
+                } else {
+                    await session.logout()
+                }
+            },
             requestPasswordReset: { try await session.requestPasswordReset(cardNumber: $0) }
         )
     }
