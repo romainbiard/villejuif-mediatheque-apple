@@ -226,7 +226,7 @@ Quand la pull request est mergée dans `main`, un second workflow, [TestFlight](
 | `APP_STORE_CONNECT_ISSUER_ID` | secret | identifiant de l'émetteur de cette clé |
 | `APP_STORE_CONNECT_KEY` | secret | contenu du fichier `.p8` de la clé |
 
-Le projet Xcode n'est pas versionné : la CI le génère avec XcodeGen. `ci_scripts/ci_post_clone.sh` ne sert qu'à l'ancien workflow Xcode Cloud.
+Les tests tournent avec Xcode 26, la version minimale du projet ; l'envoi sur TestFlight se fait avec Xcode 27.2 (SDK iOS 27), qu'App Store Connect exige à partir d'avril 2027. Le projet Xcode n'est pas versionné : la CI le génère avec XcodeGen. `ci_scripts/ci_post_clone.sh` ne sert qu'à l'ancien workflow Xcode Cloud.
 
 ## Confidentialité
 

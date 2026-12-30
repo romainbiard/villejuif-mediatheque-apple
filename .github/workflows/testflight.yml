@@ -51,17 +51,28 @@ jobs:
     name: Send to TestFlight
     needs: should-release
     if: needs.should-release.outputs.answer == 'true'
-    runs-on: macos-26
+    # App Store Connect requires the iOS 27 SDK from April 2027: the Xcode 27 image, on a stable release.
+    runs-on: xcode-27
     timeout-minutes: 45
     # Holds the secrets, and only accepts the main branch.
     environment: testflight
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       ARCHIVE: ${{ github.workspace }}/Mediatheque.xcarchive
       BUNDLE_ID_PREFIX: ${{ vars.BUNDLE_ID_PREFIX }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      # Fails early, with a clear message, if the image no longer ships this Xcode.
+      - name: Check Xcode
+        run: |
+          test -d "$DEVELOPER_DIR" || {
+            echo "::error::$DEVELOPER_DIR is missing from the runner image: choose a version the xcode-27 image ships."
+            exit 1
+          }
+          xcodebuild -version
 
       - name: Generate the project
         run: |
