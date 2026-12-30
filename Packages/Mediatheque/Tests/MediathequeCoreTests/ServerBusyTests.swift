@@ -14,7 +14,7 @@ import TestSupport
 struct ServerBusyTests {
     static let tooManyConnections = PortalStub.Response.html(literal: "Too many connections")
 
-    @Test func anOverloadedPortalIsRetriedOnceThenReported() async throws {
+    @Test func anOverloadedPortalIsRetriedOnceThenReported() async {
         let portal = PortalStub { _ in Self.tooManyConnections }
         let http = portal.makeHTTPClient()
 
@@ -33,7 +33,7 @@ struct ServerBusyTests {
     }
 
     /// A POST may have been carried out before the portal failed: it's never sent twice.
-    @Test func aPostIsNotRetried() async throws {
+    @Test func aPostIsNotRetried() async {
         let portal = PortalStub { _ in Self.tooManyConnections }
 
         await #expect(throws: BokehError.serverBusy) {
@@ -42,7 +42,7 @@ struct ServerBusyTests {
         #expect(portal.requests.count == 1)
     }
 
-    @Test func throttlingStatusesCountAsOverloaded() async throws {
+    @Test func throttlingStatusesCountAsOverloaded() async {
         let portal = PortalStub { _ in PortalStub.Response(status: 503, body: Data(), contentType: "text/html") }
 
         await #expect(throws: BokehError.serverBusy) { try await portal.makeHTTPClient().data(for: .account) }
@@ -65,7 +65,8 @@ struct ServerBusyTests {
 struct RequestThrottlingTests {
     @Test func theLimiterRunsAtMostTwoAtATime() async throws {
         let limiter = ConcurrencyLimiter(limit: 2)
-        let counts = Mutex((running: 0, peak: 0))
+        // A shared reference: a local Mutex sent into each child task fails to build with Swift 6.2 (Xcode 26).
+        let counts = Locked((running: 0, peak: 0))
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<6 {
@@ -86,7 +87,7 @@ struct RequestThrottlingTests {
 
     @Test func simultaneousCallersShareOneRequest() async throws {
         let shared = SharedRequest<Int>()
-        let calls = Mutex(0)
+        let calls = Locked(0)
         let operation: @Sendable () async throws -> Int = {
             calls.withLock { $0 += 1 }
             try await Task.sleep(for: .milliseconds(50))
@@ -102,6 +103,19 @@ struct RequestThrottlingTests {
         // Nothing is kept: a later call asks the portal again.
         _ = try await shared.value(operation)
         #expect(calls.withLock { $0 } == 2)
+    }
+}
+
+/// A value shared between concurrent tasks.
+private final class Locked<Value: Sendable>: Sendable {
+    private let mutex: Mutex<Value>
+
+    init(_ value: Value) {
+        mutex = Mutex(value)
+    }
+
+    func withLock<Result: Sendable>(_ body: (inout sending Value) -> sending Result) -> sending Result {
+        mutex.withLock(body)
     }
 }
 

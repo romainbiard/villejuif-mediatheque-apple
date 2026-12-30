@@ -1,0 +1,72 @@
+# Médiathèque
+# SPDX-License-Identifier: MIT
+# See LICENSE in the project root for the full license text and copyright notice.
+
+name: CI
+
+# Builds and tests every pull request. Merged pull requests go to TestFlight with testflight.yml.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push makes the previous run of a pull request useless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # swift-dependencies ships macros, which a CI runner can't approve interactively.
+  XCODEBUILD_FLAGS: -skipMacroValidation -skipPackagePluginValidation
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Package versions are pinned by Package.resolved: without it, CI would pick other versions.
+      # Opening the project in Xcode can delete it locally: `git checkout -- Packages/Mediatheque/Package.resolved`.
+      - name: Check Package.resolved
+        run: |
+          test -f Packages/Mediatheque/Package.resolved || {
+            echo "::error file=Packages/Mediatheque/Package.resolved::Package.resolved is missing from the commit"
+            exit 1
+          }
+
+      - name: Install the tools
+        run: brew install xcodegen swiftformat swiftlint
+
+      # A report, never blocking: Homebrew installs the latest SwiftFormat and SwiftLint, whose new rules
+      # mustn't stop a build. The style is checked locally with the versions the README names.
+      - name: Style report
+        run: |
+          swiftformat --lint . --reporter github-actions-log || echo "::warning::SwiftFormat found code to reformat (run swiftformat . locally)"
+          swiftlint lint --quiet --reporter github-actions-logging || echo "::warning::SwiftLint found errors (run swiftlint locally)"
+
+      - name: Generate the project
+        run: xcodegen generate
+
+      # The scheme runs the package tests and the UI tests, in French, on the demo data: no network, no account.
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Mediatheque.xcodeproj \
+            -scheme Mediatheque \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
+            $XCODEBUILD_FLAGS \
+            | xcbeautify --renderer github-actions
+
+      - name: Upload the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tests.xcresult
+          path: ${{ runner.temp }}/Tests.xcresult
+          if-no-files-found: ignore
