@@ -3,6 +3,7 @@
 // See LICENSE in the project root for the full license text and copyright notice.
 
 import BokehAPI
+import Dependencies
 import Foundation
 import Testing
 import TestSupport
@@ -106,5 +107,67 @@ struct SessionManagerTests {
         }
         #expect(page.contains("Rang 1"))
         #expect(harness.portal.signIns == 1)
+    }
+}
+
+/// The demo account (`DEMO` / `demo`) for App Review: fictional data, never the portal nor the keychain.
+/// Serialized: the demo flag is shared by the whole process.
+@Suite(.serialized)
+struct DemoModeTests {
+    @Test func demoCredentialsOpenTheFictionalAccountWithoutThePortal() async throws {
+        let portal = PortalStub { _ in .json(literal: "{}") }
+        let saved = LockIsolated<Credentials?>(nil)
+        let auth = withDependencies {
+            $0.httpClient = portal.makeHTTPClient()
+            $0.keychainClient = KeychainClient(load: { saved.value }, save: { saved.setValue($0) }, delete: { saved.setValue(nil) })
+            $0.sessionManager = SessionManager(http: $0.httpClient, keychain: $0.keychainClient)
+        } operation: {
+            AuthClient.liveValue
+        }
+        defer { DemoMode.setActive(false) }
+
+        let patron = try await auth.login(Credentials(cardNumber: " demo ", password: "demo"))
+
+        #expect(patron.cardNumber == SampleData.patron.cardNumber)
+        #expect(DemoMode.isActive)
+        #expect(portal.requests.isEmpty)
+        #expect(saved.value == nil)
+        await auth.logout()
+        #expect(!DemoMode.isActive)
+        #expect(portal.requests.isEmpty)
+    }
+
+    @Test func onlyTheExactPasswordOpensTheDemo() {
+        #expect(DemoMode.matches(Credentials(cardNumber: "DEMO", password: "demo")))
+        #expect(!DemoMode.matches(Credentials(cardNumber: "DEMO", password: "Demo")))
+        #expect(!DemoMode.matches(Credentials(cardNumber: "0012345", password: "demo")))
+    }
+
+    @Test func accountCallsAnswerFromTheDemoWhileItIsOn() async throws {
+        let portal = PortalStub { _ in .json(literal: "{}") }
+        let account = withDependencies {
+            $0.httpClient = portal.makeHTTPClient()
+            $0.keychainClient = KeychainClient(load: { nil }, save: { _ in }, delete: {})
+            $0.sessionManager = SessionManager(http: $0.httpClient, keychain: $0.keychainClient)
+        } operation: {
+            AccountClient.liveValue
+        }
+        DemoMode.setActive(true)
+        defer { DemoMode.setActive(false) }
+
+        let loans = try await account.loans()
+        _ = try await account.renew(loans.map(\.id))
+
+        #expect(loans.count == SampleData.loans.count)
+        #expect(portal.requests.isEmpty)
+    }
+
+    /// The sample data was written for 1 November 2026: the demo moves it to today.
+    @Test func demoDatesFollowToday() {
+        let now = SampleData.day(2027, 2, 10, 15)
+        let loans = DemoData.loans(now: now)
+        #expect(loans.first?.dueDate == SampleData.day(2027, 2, 6))
+        #expect(DemoData.holds(now: now).first?.statusText == "Disponible jusqu'au 15/02/2027")
+        #expect(DemoData.holds(now: now).first?.isReadyForPickup == true)
     }
 }

@@ -41,7 +41,22 @@ public struct AccountClient: Sendable {
 }
 
 extension AccountClient: DependencyKey {
+    /// The portal, unless the demo account is on (`DemoMode`): the preview account, dated today.
     public static var liveValue: AccountClient {
+        let portal = portalValue
+        let demo = demoValue
+        return AccountClient(
+            patron: { try await DemoMode.pick(live: portal, demo: demo).patron() },
+            loans: { try await DemoMode.pick(live: portal, demo: demo).loans() },
+            holds: { try await DemoMode.pick(live: portal, demo: demo).holds() },
+            renew: { ids in try await DemoMode.pick(live: portal, demo: demo).renew(ids) },
+            cancelHold: { id in try await DemoMode.pick(live: portal, demo: demo).cancelHold(id) },
+            prepareHold: { recordID in try await DemoMode.pick(live: portal, demo: demo).prepareHold(recordID) },
+            placeHold: { request, pickup in try await DemoMode.pick(live: portal, demo: demo).placeHold(request, pickup) }
+        )
+    }
+
+    static var portalValue: AccountClient {
         @Dependency(\.httpClient) var http
         @Dependency(\.sessionManager) var session
 
@@ -144,6 +159,15 @@ extension AccountClient: DependencyKey {
         },
         placeHold: { _, pickup in "Votre réservation est enregistrée.\nRetrait à \(pickup.shortName)." }
     )
+
+    /// The demo account: the preview one, with its dates moved to today.
+    static var demoValue: AccountClient {
+        var demo = previewValue
+        demo.patron = { DemoData.patron() }
+        demo.loans = { DemoData.loans() }
+        demo.holds = { DemoData.holds() }
+        return demo
+    }
 
     public static let testValue = AccountClient()
 }

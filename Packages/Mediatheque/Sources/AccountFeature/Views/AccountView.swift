@@ -60,6 +60,7 @@ struct AccountHomeView: View {
                         .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
+                        demoBanner
                         staleBanner
                         expiryBanner
                         restrictionsBanner
@@ -141,6 +142,7 @@ struct AccountHomeView: View {
     /// so the menu only appears when there is no sidebar (narrow window).
     private var dashboard: some View {
         VStack(alignment: .leading, spacing: 18) {
+            demoBanner
             staleBanner
             expiryBanner
             restrictionsBanner
@@ -332,6 +334,18 @@ struct AccountHomeView: View {
     private var expiryBanner: some View {
         if patron.cardExpired || patron.cardAboutToExpire {
             CardExpiryBanner(patron: patron)
+        }
+    }
+
+    /// The demo account (`DEMO` / `demo`): says the data is fictional and nothing reaches the library.
+    @ViewBuilder
+    private var demoBanner: some View {
+        if DemoMode.isActive {
+            Label(.local("Mode démo : données fictives, rien n'est envoyé à la médiathèque."), systemImage: "theatermasks.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.brandViolet)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardStyle()
         }
     }
 

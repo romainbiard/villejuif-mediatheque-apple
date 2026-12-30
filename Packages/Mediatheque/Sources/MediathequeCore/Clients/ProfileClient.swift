@@ -40,7 +40,36 @@ extension ProfileClient: DependencyKey {
     /// The network's newsletter, the only one the site offers (checked on 31/10/2026).
     static let newsletterID = 3
 
+    /// The portal, unless the demo account is on (`DemoMode`): the preview profile.
     public static var liveValue: ProfileClient {
+        let portal = portalValue
+        let demo = previewValue
+        return ProfileClient(
+            selections: { try await DemoMode.pick(live: portal, demo: demo).selections() },
+            selectionNotices: { selection, page in try await DemoMode.pick(live: portal, demo: demo).selectionNotices(selection, page) },
+            createSelection: { name in try await DemoMode.pick(live: portal, demo: demo).createSelection(name) },
+            removeFromSelection: { selection, recordID in try await DemoMode.pick(live: portal, demo: demo).removeFromSelection(selection, recordID) },
+            defaultSelections: { recordID in try await DemoMode.pick(live: portal, demo: demo).defaultSelections(recordID) },
+            setInDefaultSelection: { selection, recordID, isIn in try await DemoMode.pick(live: portal, demo: demo).setInDefaultSelection(
+                selection,
+                recordID,
+                isIn
+            ) },
+            recordsToRate: { try await DemoMode.pick(live: portal, demo: demo).recordsToRate() },
+            reviews: { try await DemoMode.pick(live: portal, demo: demo).reviews() },
+            submitReview: { record, rating, title, text in try await DemoMode.pick(live: portal, demo: demo).submitReview(record, rating, title, text) },
+            suggestions: { try await DemoMode.pick(live: portal, demo: demo).suggestions() },
+            sendSuggestion: { draft in try await DemoMode.pick(live: portal, demo: demo).sendSuggestion(draft) },
+            contactDetails: { try await DemoMode.pick(live: portal, demo: demo).contactDetails() },
+            updateContactDetails: { details in try await DemoMode.pick(live: portal, demo: demo).updateContactDetails(details) },
+            changePassword: { newPassword in try await DemoMode.pick(live: portal, demo: demo).changePassword(newPassword) },
+            bookmarkedLibraries: { try await DemoMode.pick(live: portal, demo: demo).bookmarkedLibraries() },
+            setLibraryBookmarked: { library, isBookmarked in try await DemoMode.pick(live: portal, demo: demo).setLibraryBookmarked(library, isBookmarked) },
+            setNewsletterSubscribed: { isSubscribed in try await DemoMode.pick(live: portal, demo: demo).setNewsletterSubscribed(isSubscribed) }
+        )
+    }
+
+    static var portalValue: ProfileClient {
         @Dependency(\.httpClient) var http
         @Dependency(\.sessionManager) var session
 
@@ -167,9 +196,11 @@ extension ProfileClient: DependencyKey {
             },
             setNewsletterSubscribed: { isSubscribed in
                 _ = try await session.perform {
-                    try await http.data(for: isSubscribed
-                        ? .subscribeNewsletter(id: newsletterID)
-                        : .patronPage("disable-newsletter", patronID: patronID()))
+                    try await http.data(
+                        for: isSubscribed
+                            ? .subscribeNewsletter(id: newsletterID)
+                            : .patronPage("disable-newsletter", patronID: patronID())
+                    )
                 }
             }
         )
