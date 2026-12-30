@@ -1,0 +1,194 @@
+# Médiathèque
+# SPDX-License-Identifier: MIT
+# See LICENSE in the project root for the full license text and copyright notice.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Sends main to TestFlight on demand.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push makes the previous run of a pull request useless. Runs of main finish, to not interrupt an upload.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # swift-dependencies ships macros, which a CI runner can't approve interactively.
+  XCODEBUILD_FLAGS: -skipMacroValidation -skipPackagePluginValidation
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Package versions are pinned by Package.resolved: without it, CI would pick other versions.
+      # Opening the project in Xcode can delete it locally: `git checkout -- Packages/Mediatheque/Package.resolved`.
+      - name: Check Package.resolved
+        run: |
+          test -f Packages/Mediatheque/Package.resolved || {
+            echo "::error file=Packages/Mediatheque/Package.resolved::Package.resolved is missing from the commit"
+            exit 1
+          }
+
+      - name: Install the tools
+        run: brew install xcodegen swiftformat swiftlint
+
+      # A report, never blocking: Homebrew installs the latest SwiftFormat and SwiftLint, whose new rules
+      # mustn't stop a build. The style is checked locally with the versions the README names.
+      - name: Style report
+        run: |
+          swiftformat --lint . --reporter github-actions-log || echo "::warning::SwiftFormat found code to reformat (run swiftformat . locally)"
+          swiftlint lint --quiet --reporter github-actions-logging || echo "::warning::SwiftLint found errors (run swiftlint locally)"
+
+      - name: Generate the project
+        run: xcodegen generate
+
+      # The scheme runs the package tests and the UI tests, in French, on the demo data: no network, no account.
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Mediatheque.xcodeproj \
+            -scheme Mediatheque \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
+            $XCODEBUILD_FLAGS \
+            | xcbeautify --renderer github-actions
+
+      - name: Upload the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tests.xcresult
+          path: ${{ runner.temp }}/Tests.xcresult
+          if-no-files-found: ignore
+
+  should-release:
+    name: Look for a merged pull request
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      contents: read
+    outputs:
+      answer: ${{ steps.check.outputs.answer }}
+    steps:
+      # Commits pushed directly to main are tested, but not released.
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            answer=true
+          else
+            answer=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq 'any(.[]; .merged_at != null and .base.ref == "main")')
+          fi
+          echo "answer=$answer" | tee -a "$GITHUB_OUTPUT"
+
+  testflight:
+    name: Send to TestFlight
+    needs: should-release
+    if: needs.should-release.outputs.answer == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    # Holds the secrets, and only accepts the main branch.
+    environment: testflight
+    env:
+      ARCHIVE: ${{ github.workspace }}/Mediatheque.xcarchive
+      BUNDLE_ID_PREFIX: ${{ vars.BUNDLE_ID_PREFIX }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Generate the project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # TestFlight only takes a build number higher than the last one: BUILD_NUMBER_OFFSET carries on
+      # from the builds Xcode Cloud sent before. The run attempt keeps a re-run from reusing a number.
+      - name: Build number
+        env:
+          OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '0' }}
+        run: echo "BUILD_NUMBER=$(( OFFSET + ${{ github.run_number }} )).${{ github.run_attempt }}" | tee -a "$GITHUB_ENV"
+
+      # Left unsigned: automatic signing would create a new development certificate on every run.
+      # The App Group and the widget's identifier follow BUNDLE_ID_PREFIX (Config/Shared.xcconfig).
+      - name: Archive
+        run: |
+          if [ -z "$BUNDLE_ID_PREFIX" ]; then
+            echo "::error::The testflight environment misses the BUNDLE_ID_PREFIX variable. See "Intégration continue et TestFlight" in the README."
+            exit 1
+          fi
+          set -o pipefail
+          xcodebuild archive \
+            -project Mediatheque.xcodeproj \
+            -scheme Mediatheque \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$ARCHIVE" \
+            $XCODEBUILD_FLAGS \
+            BUNDLE_ID_PREFIX="$BUNDLE_ID_PREFIX" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      # The export reads the entitlements from the signature of the archive, so it needs a temporary one.
+      # App/App.entitlements holds $(APP_GROUP_IDENTIFIER), which codesign can't expand: write the real value.
+      # The widget is signed first, as an app's signature covers what it contains.
+      - name: Embed the entitlements
+        run: |
+          # Written as is: plutil reads the dots of the key as a path.
+          entitlements="$RUNNER_TEMP/AppGroup.entitlements"
+          cat > "$entitlements" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.application-groups</key>
+            <array><string>group.$BUNDLE_ID_PREFIX.mediatheques-villejuif</string></array>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$entitlements"
+          app="$ARCHIVE/Products/Applications/Mediatheque.app"
+          codesign --force --sign - --entitlements "$entitlements" "$app/PlugIns/MediathequeWidget.appex"
+          codesign --force --sign - --entitlements "$entitlements" "$app"
+
+      # Apple keeps the distribution certificate and signs remotely: no certificate is stored here.
+      - name: Sign and upload
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          if [ -z "$TEAM_ID" ] || [ -z "$KEY" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ]; then
+            echo "::error::The testflight environment misses secrets. See "Intégration continue et TestFlight" in the README."
+            exit 1
+          fi
+          key_path="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key_path"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$key_path")
+          plutil -insert teamID -string "$TEAM_ID" Config/ExportOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" \
+            -exportOptionsPlist Config/ExportOptions.plist \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key_path" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"

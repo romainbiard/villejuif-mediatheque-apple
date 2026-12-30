@@ -7,6 +7,7 @@
 **Les médiathèques de Villejuif dans la poche.**<br>
 Vos prêts, vos réservations, l'agenda, le catalogue et la médiathèque numérique, dans une app iOS native.
 
+[![CI](https://github.com/romainbiard/villejuif-mediatheque-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/romainbiard/villejuif-mediatheque-apple/actions/workflows/ci.yml)
 ![iOS 26](https://img.shields.io/badge/iOS-26-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-773DBD)
@@ -132,7 +133,8 @@ flowchart LR
 │   └── Tests/               # Swift Testing, sur des fixtures réelles anonymisées
 ├── UITests/                 # tests d'interface (XCUITest), sur les données de démonstration
 ├── Widget/                  # widget « Prochains retours »
-├── ci_scripts/              # Xcode Cloud : rapport de style, génération du projet, identifiants
+├── .github/workflows/       # GitHub Actions : tests à chaque pull request, TestFlight après chaque merge
+├── ci_scripts/              # Xcode Cloud (ancien) : rapport de style, génération du projet, identifiants
 ├── project.yml              # projet Xcode généré par XcodeGen
 ├── .swiftformat             # format du code
 ├── .swiftlint.yml           # règles de SwiftLint
@@ -154,7 +156,7 @@ brew install xcodegen
 ```
 
 ```bash
-git clone https://github.com/romainbiard/villejuif-mediatheque.git && cd villejuif-mediatheque
+git clone https://github.com/romainbiard/villejuif-mediatheque-apple.git && cd villejuif-mediatheque-apple
 ```
 
 ```bash
@@ -207,18 +209,24 @@ swiftlint       # signale ce que SwiftFormat ne corrige pas
 periphery scan  # cherche le code mort (après xcodegen generate)
 ```
 
-Le style est vérifié avec SwiftFormat 0.64 et SwiftLint 0.65. Xcode Cloud lance aussi les deux avant chaque build, mais à titre d'information : ce sont les dernières versions de Homebrew, et une nouvelle règle n'arrête pas un build TestFlight.
+Le style est vérifié avec SwiftFormat 0.64 et SwiftLint 0.65. GitHub Actions lance aussi les deux à chaque build, mais à titre d'information : ce sont les dernières versions de Homebrew, et une nouvelle règle n'arrête pas un build TestFlight.
 
-### Xcode Cloud et TestFlight
+### Intégration continue et TestFlight
 
-Le projet Xcode n'est pas versionné : sur Xcode Cloud, `ci_scripts/ci_post_clone.sh` signale les écarts de style, installe XcodeGen, génère le projet et écrit `Config/Local.xcconfig` à partir des variables d'environnement du workflow. Le numéro de build suit `CI_BUILD_NUMBER`.
+[GitHub Actions](.github/workflows/ci.yml) lance les tests à chaque pull request et à chaque push sur `main` : tests du package et tests d'interface, en français, sur les données de démonstration. Les annotations de style et de tests s'affichent sur la pull request, et le rapport `.xcresult` est joint quand un test échoue.
 
-| Variable | Exemple |
-|---|---|
-| `BUNDLE_ID_PREFIX` | `com.votrenom` |
-| `DEVELOPMENT_TEAM` | identifiant d'équipe Apple Developer (10 caractères) |
+Chaque pull request mergée dans `main` part ensuite sur TestFlight, signée dans le cloud par Apple : aucun certificat n'est stocké sur GitHub. Pour cela, l'environnement GitHub `testflight`, limité à `main`, contient :
 
-Le schéma partagé `Mediatheque` lance les tests du package (en français) et archive l'app avec son widget.
+| Nom | Type | Valeur |
+|---|---|---|
+| `BUNDLE_ID_PREFIX` | variable | préfixe des identifiants, ex. `com.votrenom` |
+| `BUILD_NUMBER_OFFSET` | variable | dernier numéro de build envoyé avant GitHub Actions |
+| `APPLE_TEAM_ID` | secret | identifiant d'équipe Apple Developer |
+| `APP_STORE_CONNECT_KEY_ID` | secret | identifiant de la clé d'API App Store Connect (rôle Admin) |
+| `APP_STORE_CONNECT_ISSUER_ID` | secret | identifiant de l'émetteur de cette clé |
+| `APP_STORE_CONNECT_KEY` | secret | contenu du fichier `.p8` de la clé |
+
+Le projet Xcode n'est pas versionné : la CI le génère avec XcodeGen. `ci_scripts/ci_post_clone.sh` ne sert qu'à l'ancien workflow Xcode Cloud.
 
 ## Confidentialité
 
