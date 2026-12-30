@@ -133,7 +133,7 @@ flowchart LR
 │   └── Tests/               # Swift Testing, sur des fixtures réelles anonymisées
 ├── UITests/                 # tests d'interface (XCUITest), sur les données de démonstration
 ├── Widget/                  # widget « Prochains retours »
-├── .github/workflows/       # GitHub Actions : tests à chaque pull request, TestFlight après chaque merge
+├── .github/workflows/       # GitHub Actions : ci.yml teste chaque pull request, testflight.yml envoie chaque merge
 ├── ci_scripts/              # Xcode Cloud (ancien) : rapport de style, génération du projet, identifiants
 ├── project.yml              # projet Xcode généré par XcodeGen
 ├── .swiftformat             # format du code
@@ -213,9 +213,9 @@ Le style est vérifié avec SwiftFormat 0.64 et SwiftLint 0.65. GitHub Actions l
 
 ### Intégration continue et TestFlight
 
-[GitHub Actions](.github/workflows/ci.yml) lance les tests à chaque pull request et à chaque push sur `main` : tests du package et tests d'interface, en français, sur les données de démonstration. Les annotations de style et de tests s'affichent sur la pull request, et le rapport `.xcresult` est joint quand un test échoue.
+[GitHub Actions](.github/workflows/ci.yml) lance les tests à chaque pull request : tests du package et tests d'interface, en français, sur les données de démonstration. Les annotations de style et de tests s'affichent sur la pull request, et le rapport `.xcresult` est joint quand un test échoue.
 
-Chaque pull request mergée dans `main` part ensuite sur TestFlight, signée dans le cloud par Apple : aucun certificat n'est stocké sur GitHub. Pour cela, l'environnement GitHub `testflight`, limité à `main`, contient :
+Quand la pull request est mergée dans `main`, un second workflow, [TestFlight](.github/workflows/testflight.yml), envoie l'app sur TestFlight sans relancer les tests, signée dans le cloud par Apple : aucun certificat n'est stocké sur GitHub. Un commit poussé directement sur `main` n'est pas envoyé ; pour envoyer `main` à la main : *Run workflow* dans l'onglet Actions, ou `gh workflow run testflight.yml`. Pour cela, l'environnement GitHub `testflight`, limité à `main`, contient :
 
 | Nom | Type | Valeur |
 |---|---|---|

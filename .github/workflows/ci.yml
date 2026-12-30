@@ -4,20 +4,18 @@
 
 name: CI
 
+# Builds and tests every pull request. Merged pull requests go to TestFlight with testflight.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
-  # Sends main to TestFlight on demand.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push makes the previous run of a pull request useless. Runs of main finish, to not interrupt an upload.
+# A new push makes the previous run of a pull request useless.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   # swift-dependencies ships macros, which a CI runner can't approve interactively.
@@ -72,123 +70,3 @@ jobs:
           name: Tests.xcresult
           path: ${{ runner.temp }}/Tests.xcresult
           if-no-files-found: ignore
-
-  should-release:
-    name: Look for a merged pull request
-    needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-      contents: read
-    outputs:
-      answer: ${{ steps.check.outputs.answer }}
-    steps:
-      # Commits pushed directly to main are tested, but not released.
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            answer=true
-          else
-            answer=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-              --jq 'any(.[]; .merged_at != null and .base.ref == "main")')
-          fi
-          echo "answer=$answer" | tee -a "$GITHUB_OUTPUT"
-
-  testflight:
-    name: Send to TestFlight
-    needs: should-release
-    if: needs.should-release.outputs.answer == 'true'
-    runs-on: macos-26
-    timeout-minutes: 45
-    # Holds the secrets, and only accepts the main branch.
-    environment: testflight
-    env:
-      ARCHIVE: ${{ github.workspace }}/Mediatheque.xcarchive
-      BUNDLE_ID_PREFIX: ${{ vars.BUNDLE_ID_PREFIX }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Generate the project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-
-      # TestFlight only takes a build number higher than the last one: BUILD_NUMBER_OFFSET carries on
-      # from the builds Xcode Cloud sent before. The run attempt keeps a re-run from reusing a number.
-      - name: Build number
-        env:
-          OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '0' }}
-        run: echo "BUILD_NUMBER=$(( OFFSET + ${{ github.run_number }} )).${{ github.run_attempt }}" | tee -a "$GITHUB_ENV"
-
-      # Left unsigned: automatic signing would create a new development certificate on every run.
-      # The App Group and the widget's identifier follow BUNDLE_ID_PREFIX (Config/Shared.xcconfig).
-      - name: Archive
-        run: |
-          if [ -z "$BUNDLE_ID_PREFIX" ]; then
-            echo "::error::The testflight environment misses the BUNDLE_ID_PREFIX variable. See "Intégration continue et TestFlight" in the README."
-            exit 1
-          fi
-          set -o pipefail
-          xcodebuild archive \
-            -project Mediatheque.xcodeproj \
-            -scheme Mediatheque \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$ARCHIVE" \
-            $XCODEBUILD_FLAGS \
-            BUNDLE_ID_PREFIX="$BUNDLE_ID_PREFIX" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --renderer github-actions
-
-      # The export reads the entitlements from the signature of the archive, so it needs a temporary one.
-      # App/App.entitlements holds $(APP_GROUP_IDENTIFIER), which codesign can't expand: write the real value.
-      # The widget is signed first, as an app's signature covers what it contains.
-      - name: Embed the entitlements
-        run: |
-          # Written as is: plutil reads the dots of the key as a path.
-          entitlements="$RUNNER_TEMP/AppGroup.entitlements"
-          cat > "$entitlements" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>com.apple.security.application-groups</key>
-            <array><string>group.$BUNDLE_ID_PREFIX.mediatheques-villejuif</string></array>
-          </dict>
-          </plist>
-          PLIST
-          plutil -lint "$entitlements"
-          app="$ARCHIVE/Products/Applications/Mediatheque.app"
-          codesign --force --sign - --entitlements "$entitlements" "$app/PlugIns/MediathequeWidget.appex"
-          codesign --force --sign - --entitlements "$entitlements" "$app"
-
-      # Apple keeps the distribution certificate and signs remotely: no certificate is stored here.
-      - name: Sign and upload
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: |
-          if [ -z "$TEAM_ID" ] || [ -z "$KEY" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ]; then
-            echo "::error::The testflight environment misses secrets. See "Intégration continue et TestFlight" in the README."
-            exit 1
-          fi
-          key_path="$RUNNER_TEMP/AuthKey.p8"
-          trap 'rm -f "$key_path"' EXIT
-          (umask 077 && printf '%s\n' "$KEY" > "$key_path")
-          plutil -insert teamID -string "$TEAM_ID" Config/ExportOptions.plist
-          xcodebuild -exportArchive \
-            -archivePath "$ARCHIVE" \
-            -exportOptionsPlist Config/ExportOptions.plist \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$key_path" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
